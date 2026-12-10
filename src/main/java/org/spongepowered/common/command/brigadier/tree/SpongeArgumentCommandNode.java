@@ -42,6 +42,7 @@ import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 import com.mojang.brigadier.tree.ArgumentCommandNode;
 import com.mojang.brigadier.tree.CommandNode;
 import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.suggestions.ServerOnlyCustomSuggestion;
 import net.minecraft.commands.suggestions.SuggestLiteralString;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import org.spongepowered.api.command.CommandCompletion;
@@ -80,16 +81,19 @@ public final class SpongeArgumentCommandNode<T> extends ArgumentCommandNode<Comm
 
         // We don't need to go through everything if we're passing through to the native completer.
         if (completer instanceof ResourceKeyedArgumentValueParser.ClientNativeCompletions<?>) {
-            return ((ResourceKeyedArgumentValueParser.ClientNativeCompletions<?>) completer)::listSuggestions;
+            var x = ((ResourceKeyedArgumentValueParser.ClientNativeCompletions<?>) completer);
+            return ((ServerOnlyCustomSuggestion) (server, context, builder) -> {
+                return x.listSuggestions(context, builder);
+            }).toBrigadier();
         }
 
-        return (context, builder) -> {
+        return ((ServerOnlyCustomSuggestion) (server, context, builder) -> {
             final List<CommandCompletion> suggestions = completer.complete((org.spongepowered.api.command.parameter.CommandContext) context, builder.getRemaining());
             for (final CommandCompletion suggestion : suggestions) {
                 builder.suggest(suggestion.completion(), suggestion.tooltip().map(SpongeAdventure::asVanilla).orElse(null));
             }
             return builder.buildFuture();
-        };
+        }).toBrigadier();
     }
 
     private final Parameter.Key<? super T> key;
