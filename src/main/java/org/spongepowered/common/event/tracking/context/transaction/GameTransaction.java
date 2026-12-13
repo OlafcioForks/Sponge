@@ -150,6 +150,15 @@ public abstract class GameTransaction<E extends Event & Cancellable> implements 
 
     public abstract boolean markCancelledTransactions(E event, ImmutableList<? extends GameTransaction<E>> transactions);
 
+    /**
+     * Gets whether cancelling the event that this transaction decides undoes what the event covers.
+     *
+     * @return false if the event may be posted but cancelling it must change nothing
+     */
+    protected boolean isEventCancellable() {
+        return true;
+    }
+
     protected boolean hasUnknownChainRequiringCancellation() {
         return false;
     }
@@ -162,6 +171,21 @@ public abstract class GameTransaction<E extends Event & Cancellable> implements 
      */
     protected boolean cancelIfCauseCancelled() {
         return false;
+    }
+
+    /**
+     * Cancels the earlier transactions that cannot stay without this one, once the event of this transaction has
+     * cancelled it. The events of those transactions have been thrown by then.
+     */
+    protected void cancelDependents() {
+    }
+
+    /**
+     * Cancels this transaction after its event has been thrown, because a later transaction that it cannot stay without
+     * was cancelled. It is restored with everything else that was cancelled.
+     */
+    public void cancelAfterEvent() {
+        this.markCancelled();
     }
 
     public void postProcessEvent(final PhaseContext<@NonNull ?> context, final E event) {

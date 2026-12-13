@@ -45,6 +45,7 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.HorseInventoryMenu;
+import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import org.checkerframework.checker.nullness.qual.NonNull;
@@ -107,7 +108,13 @@ public abstract class ServerPlayerMixin_Inventory extends PlayerMixin_Inventory 
 
     @Override
     protected void inventory$wrapSetSlotWithTransaction(EquipmentSlot slot, ItemStack item, Operation<Void> original) {
-        final PhaseContext<@NonNull ?> context = PhaseTracker.getWorldInstance(this.shadow$level()).getPhaseContext();
+        final PhaseTracker tracker = PhaseTracker.getWorldInstance(this.shadow$level());
+        // Forge swaps a copy of the used stack into the hand for its place event, which is no inventory change
+        if (tracker.isDeferringEquipmentChanges()) {
+            original.call(slot, item);
+            return;
+        }
+        final PhaseContext<@NonNull ?> context = tracker.getPhaseContext();
         final TransactionalCaptureSupplier transactor = context.getTransactor();
         final PlayerInventoryTransaction.EventCreator eventCreator = context.getState() instanceof SwapHandItemsState ?
             PlayerInventoryTransaction.EventCreator.SWAP_HAND : PlayerInventoryTransaction.EventCreator.STANDARD;
@@ -269,7 +276,8 @@ public abstract class ServerPlayerMixin_Inventory extends PlayerMixin_Inventory 
             this.inventory$closePacket = null;
 
             final PhaseContext<@NonNull ?> context = tracker.getPhaseContext();
-            if (context.isClientSide()) {
+            // The player's own inventory has no menu type, so the client has nothing to be told to open
+            if (context.isClientSide() && !(this.containerMenu instanceof InventoryMenu)) {
                 final net.minecraft.world.inventory.Slot slot = this.containerMenu.getSlot(0);
                 final net.minecraft.world.Container slotInventory = slot.container;
                 final net.minecraft.network.chat.@Nullable Component title;
